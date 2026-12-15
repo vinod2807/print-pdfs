@@ -1,0 +1,592 @@
+/* Print PDFs — custom dark interface */
+
+window.print-window {
+    background-color: #171c20;
+}
+
+headerbar.print-header {
+    min-height: 50px;
+    padding: 0 8px;
+    background-image: none;
+    background-color: #1b2227;
+    border-bottom: 1px solid #2a343b;
+    box-shadow: none;
+    color: #eef4f6;
+}
+
+headerbar.print-header button {
+    background-image: none;
+    box-shadow: none;
+    text-shadow: none;
+}
+
+.header-title {
+    color: #f3f8fa;
+    font-size: 15px;
+    font-weight: 700;
+}
+
+.header-subtitle {
+    color: #8fa0aa;
+    font-size: 11px;
+}
+
+.main-area {
+    background-color: #171c20;
+}
+
+/* ---------- Sidebar ---------- */
+
+.sidebar {
+    background-color: #1e252a;
+    border-right: 1px solid #2a343b;
+}
+
+.sidebar scrolledwindow,
+.sidebar viewport {
+    background-color: transparent;
+    border: none;
+}
+
+.sidebar-content {
+    padding: 15px 22px 6px 22px;
+}
+
+.section-title {
+    color: #8ea1ac;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.field-label {
+    color: #c5d2d8;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.field-hint {
+    color: #7f929c;
+    font-size: 11px;
+}
+
+.preset-btn {
+    background-image: none;
+    background-color: #252e34;
+    border: 1px solid #323e46;
+    border-radius: 7px;
+    box-shadow: none;
+    text-shadow: none;
+    color: #aebec6;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 4px 6px;
+    min-height: 20px;
+}
+
+.preset-btn:hover {
+    background-color: #2d3940;
+    border-color: #465560;
+    color: #eff5f7;
+}
+
+.preset-btn.active {
+    background-color: #234948;
+    border-color: #4cc3bd;
+    color: #f1faf9;
+}
+
+.hint-box {
+    background-color: #1b2227;
+    border: 1px solid #29333a;
+    border-radius: 9px;
+    padding: 8px 11px;
+    margin-top: 0;
+}
+
+.hint-box image {
+    color: #6f8590;
+}
+
+.hint-text {
+    color: #82959f;
+    font-size: 11px;
+}
+
+.combo-label {
+    color: #eef4f6;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.sidebar combobox button {
+    background-image: none;
+    background-color: #273036;
+    border: 1px solid #35414a;
+    border-radius: 9px;
+    box-shadow: none;
+    text-shadow: none;
+    color: #edf3f5;
+    padding: 8px 11px;
+    min-height: 20px;
+}
+
+.sidebar combobox button:hover {
+    background-color: #2c363d;
+    border-color: #465560;
+}
+
+.sidebar combobox button:focus,
+.sidebar combobox button:checked {
+    border-color: #4cc3bd;
+    box-shadow: 0 0 0 1px rgba(76, 195, 189, 0.22);
+}
+
+.sidebar combobox arrow {
+    color: #9fb0b9;
+    min-width: 16px;
+    min-height: 16px;
+}
+
+.sidebar combobox window popup menuitem {
+    padding: 7px 10px;
+    min-height: 24px;
+}
+
+.sidebar combobox window popup menuitem:hover,
+.sidebar combobox window popup menuitem:selected {
+    background-color: #2b494a;
+    color: #ffffff;
+}
+
+.icon-btn {
+    background-image: none;
+    background-color: #273036;
+    border: 1px solid #35414a;
+    border-radius: 9px;
+    box-shadow: none;
+    text-shadow: none;
+    color: #b9c8cf;
+    min-width: 36px;
+    min-height: 36px;
+    padding: 0;
+}
+
+.icon-btn:hover {
+    background-color: #2f3a42;
+    border-color: #465560;
+    color: #ffffff;
+}
+
+.icon-btn:active {
+    background-color: #36444d;
+}
+
+.status-dot {
+    font-size: 10px;
+}
+
+.status-dot.status-ok {
+    color: #5fd08a;
+}
+
+.status-dot.status-busy {
+    color: #67b7e8;
+}
+
+.status-dot.status-warn {
+    color: #f0b44c;
+}
+
+.status-dot.status-muted {
+    color: #7b8c96;
+}
+
+.status-text {
+    color: #93a5af;
+    font-size: 12px;
+}
+
+/* Grid spin buttons */
+
+.sidebar spinbutton {
+    background-image: none;
+    background-color: #273036;
+    border: 1px solid #35414a;
+    border-radius: 9px;
+    box-shadow: none;
+    color: #f2f7f9;
+    min-height: 36px;
+    padding: 0;
+}
+
+.sidebar spinbutton:focus {
+    border-color: #4cc3bd;
+    box-shadow: 0 0 0 1px rgba(76, 195, 189, 0.22);
+}
+
+.sidebar spinbutton entry {
+    background-image: none;
+    background-color: transparent;
+    border: none;
+    box-shadow: none;
+    color: #f5f9fa;
+    font-size: 16px;
+    font-weight: 700;
+    min-height: 34px;
+    padding: 0 4px;
+}
+
+.sidebar spinbutton button {
+    background-image: none;
+    background-color: #2d383f;
+    border: none;
+    border-left: 1px solid #35414a;
+    box-shadow: none;
+    text-shadow: none;
+    color: #c7d4da;
+    min-width: 32px;
+    min-height: 34px;
+    padding: 0;
+    margin: 0;
+    border-radius: 0;
+    outline: none;
+}
+
+.sidebar spinbutton button:hover {
+    background-color: #394750;
+    color: #ffffff;
+}
+
+.sidebar spinbutton button:active {
+    background-color: #455660;
+}
+
+/* Orientation selector */
+
+.orient-btn {
+    background-image: none;
+    background-color: #273036;
+    border: 1px solid #35414a;
+    border-radius: 9px;
+    box-shadow: none;
+    text-shadow: none;
+    color: #b9c8cf;
+    padding: 6px 8px;
+    min-height: 28px;
+}
+
+.orient-btn:hover {
+    background-color: #2d383f;
+    border-color: #465560;
+    color: #e7eff2;
+}
+
+.orient-btn:checked {
+    background-color: #234948;
+    border-color: #4cc3bd;
+    color: #f5fbfb;
+    box-shadow: inset 0 0 0 1px rgba(76, 195, 189, 0.22);
+}
+
+.orient-btn:disabled {
+    opacity: 0.38;
+}
+
+.orient-btn label {
+    color: inherit;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.pps-btn {
+    padding: 5px 4px;
+    min-height: 28px;
+}
+
+.pps-btn box {
+    margin: 0;
+}
+
+.binding-btn {
+    background-image: none;
+    background-color: #232b31;
+    border: 1px solid #323e46;
+    border-radius: 8px;
+    box-shadow: none;
+    text-shadow: none;
+    color: #aebec6;
+    padding: 5px 8px;
+    min-height: 24px;
+}
+
+.binding-btn:hover {
+    background-color: #2b353c;
+    border-color: #465560;
+    color: #e7eff2;
+}
+
+.binding-btn:checked {
+    background-color: #234948;
+    border-color: #4cc3bd;
+    color: #f5fbfb;
+    box-shadow: inset 0 0 0 1px rgba(76, 195, 189, 0.22);
+}
+
+.binding-btn:disabled {
+    opacity: 0.38;
+}
+
+.binding-btn label {
+    color: inherit;
+    font-size: 11.5px;
+    font-weight: 600;
+}
+
+.sub-label {
+    color: #8ea1ac;
+    font-size: 10.5px;
+    font-weight: 700;
+}
+
+.warning-box {
+    background-color: #352d1f;
+    border: 1px solid #645029;
+    border-radius: 9px;
+    padding: 8px 10px;
+    margin-bottom: 16px;
+    color: #f0d8a8;
+}
+
+.warning-box image {
+    color: #f0b44c;
+}
+
+.warning-text {
+    color: #f0d8a8;
+    font-size: 12px;
+}
+
+.link-btn {
+    background-image: none;
+    background-color: transparent;
+    border: none;
+    box-shadow: none;
+    text-shadow: none;
+    padding: 0 3px;
+    min-height: 20px;
+    color: #f4c66f;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.link-btn:hover {
+    color: #ffe0a3;
+}
+
+/* ---------- Sidebar footer ---------- */
+
+.sidebar-footer {
+    padding: 12px 22px 18px 22px;
+    background-color: #1a2126;
+    border-top: 1px solid #2a343b;
+}
+
+.stats-card {
+    background-color: #242d33;
+    border: 1px solid #303c44;
+    border-radius: 10px;
+    padding: 10px 12px;
+    margin-bottom: 12px;
+}
+
+.stats-icon {
+    color: #4cc3bd;
+}
+
+.stats-title {
+    color: #f1f6f8;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.stats-sub {
+    color: #8fa0aa;
+    font-size: 11px;
+}
+
+.secondary-btn {
+    background-image: none;
+    background-color: transparent;
+    border: 1px solid #3b4852;
+    border-radius: 9px;
+    box-shadow: none;
+    text-shadow: none;
+    color: #d4dee3;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 9px 14px;
+    min-height: 22px;
+}
+
+.secondary-btn:hover {
+    background-color: #2a343b;
+    border-color: #4a5964;
+    color: #ffffff;
+}
+
+.secondary-btn:active {
+    background-color: #323f48;
+}
+
+.secondary-btn:disabled {
+    opacity: 0.45;
+}
+
+.print-btn {
+    background-image: none;
+    background-color: #45bdb6;
+    border: 1px solid #5fd0c9;
+    border-radius: 9px;
+    box-shadow: none;
+    text-shadow: none;
+    color: #08211f;
+    font-size: 13px;
+    font-weight: 700;
+    padding: 9px 18px;
+    min-height: 22px;
+}
+
+.print-btn:hover {
+    background-color: #59cac3;
+    border-color: #72d9d3;
+    color: #061b19;
+}
+
+.print-btn:active {
+    background-color: #38a7a0;
+    border-color: #4cc3bd;
+    color: #041514;
+}
+
+.print-btn:disabled {
+    background-color: #33424a;
+    border-color: #3d4d56;
+    color: #8d9da6;
+}
+
+.print-btn image {
+    color: inherit;
+}
+
+.print-btn spinner {
+    color: #08211f;
+}
+
+/* ---------- Preview ---------- */
+
+.preview-panel {
+    background-color: #14191c;
+}
+
+.preview-topbar {
+    padding: 14px 20px 10px 22px;
+    background-color: #171c20;
+}
+
+.preview-kicker {
+    color: #8ea1ac;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.preview-meta {
+    color: #8496a0;
+    font-size: 12px;
+}
+
+.page-label {
+    color: #e4edf0;
+    font-size: 12px;
+    font-weight: 600;
+    min-width: 172px;
+}
+
+.nav-btn {
+    background-image: none;
+    background-color: #222b31;
+    border: 1px solid #303c44;
+    border-radius: 8px;
+    box-shadow: none;
+    text-shadow: none;
+    color: #d7e2e7;
+    min-width: 32px;
+    min-height: 32px;
+    padding: 0;
+}
+
+.nav-btn:hover {
+    background-color: #2c373f;
+    border-color: #465560;
+    color: #ffffff;
+}
+
+.nav-btn:disabled {
+    opacity: 0.32;
+}
+
+.preview-canvas {
+    background-color: #14191c;
+}
+
+.loading-pill {
+    background-color: #232c32;
+    border: 1px solid #35424b;
+    border-radius: 12px;
+    padding: 14px 20px;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.38);
+    color: #dde7eb;
+}
+
+.loading-pill label {
+    color: #dde7eb;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.loading-pill spinner {
+    color: #4cc3bd;
+}
+
+.loading-pill.error-pill image {
+    color: #f0b44c;
+}
+
+/* ---------- Toast ---------- */
+
+.toast {
+    background-color: #f1f7f7;
+    border: 1px solid #ffffff;
+    border-radius: 11px;
+    padding: 10px 16px;
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.46);
+    margin-bottom: 18px;
+}
+
+.toast label {
+    color: #12262a;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.toast .toast-icon {
+    color: #12827c;
+    font-size: 14px;
+    font-weight: 700;
+}
+
+/* ---------- Dialogs ---------- */
+
+dialog .dialog-action-area button {
+    min-height: 26px;
+    padding: 6px 16px;
+}
