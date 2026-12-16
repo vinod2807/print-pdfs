@@ -20,6 +20,21 @@ MAX_PAGES_PER_SIDE = 4
 ORIENTATIONS = ("portrait", "landscape")
 SIDES_MODES = ("simplex", "duplex")
 BINDINGS = ("long", "short")
+MIN_COPIES = 1
+MAX_COPIES = 99
+DEFAULT_COPIES = 1
+
+
+def validate_copies(copies: int) -> int:
+    """Validate and return a whole number of copies in the supported range."""
+
+    if isinstance(copies, bool) or not isinstance(copies, int):
+        raise ValueError("Copies must be a whole number")
+    if not (MIN_COPIES <= copies <= MAX_COPIES):
+        raise ValueError(
+            f"Copies must be between {MIN_COPIES} and {MAX_COPIES}"
+        )
+    return copies
 
 
 @dataclass(frozen=True)

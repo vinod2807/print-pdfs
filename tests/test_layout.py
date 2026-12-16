@@ -5,7 +5,10 @@ from __future__ import annotations
 import unittest
 
 from printpdfs.layout import (
+    DEFAULT_COPIES,
     DEFAULT_MEDIA_OPTION,
+    MAX_COPIES,
+    MIN_COPIES,
     PDF_MEDIA_OPTIONS,
     Cell,
     PrintSettings,
@@ -21,6 +24,7 @@ from printpdfs.layout import (
     natural_sort_key,
     options_from_ppd_values,
     oriented_size,
+    validate_copies,
 )
 
 
@@ -76,6 +80,19 @@ class MediaOptionsTests(unittest.TestCase):
         only_letter = options_from_ppd_values(["Letter"])
         self.assertEqual(default_media_key("B5", only_letter), "Letter")
         self.assertEqual(default_media_key(None, []), "A4")
+
+
+class CopiesValidationTests(unittest.TestCase):
+    def test_defaults_and_valid_range(self) -> None:
+        self.assertEqual(DEFAULT_COPIES, 1)
+        self.assertEqual(validate_copies(MIN_COPIES), 1)
+        self.assertEqual(validate_copies(MAX_COPIES), 99)
+        self.assertEqual(validate_copies(5), 5)
+
+    def test_invalid_values_are_rejected(self) -> None:
+        for value in (0, 100, -1, True, False, 1.5, "2", None):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                validate_copies(value)
 
 
 class PrintSettingsTests(unittest.TestCase):

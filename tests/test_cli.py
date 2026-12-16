@@ -101,11 +101,22 @@ class ParserTests(unittest.TestCase):
         args = build_parser().parse_args([])
         self.assertEqual(args.pdfs, [])
         self.assertFalse(args.list_printers)
+        self.assertEqual(args.copies, 1)
 
     def test_parser_accepts_files_and_flag(self) -> None:
         args = build_parser().parse_args(["a.pdf", "b.pdf"])
         self.assertEqual(args.pdfs, ["a.pdf", "b.pdf"])
         self.assertTrue(build_parser().parse_args(["--list-printers"]).list_printers)
+
+    def test_parser_accepts_copies_and_rejects_invalid_values(self) -> None:
+        parser = build_parser()
+        self.assertEqual(parser.parse_args(["--copies", "4", "a.pdf"]).copies, 4)
+        self.assertEqual(parser.parse_args(["--copies", "99"]).copies, 99)
+        for value in ("0", "100", "abc"):
+            with self.subTest(value=value):
+                error = io.StringIO()
+                with redirect_stderr(error), self.assertRaises(SystemExit):
+                    parser.parse_args(["--copies", value])
 
     def test_version_flag(self) -> None:
         output = io.StringIO()

@@ -29,7 +29,10 @@ from gi.repository import (  # noqa: E402
 from . import APP_NAME  # noqa: E402
 from .compose import build_output_pdf  # noqa: E402
 from .layout import (  # noqa: E402
+    DEFAULT_COPIES,
     DEFAULT_MEDIA_OPTION,
+    MAX_COPIES,
+    MIN_COPIES,
     PrintPlan,
     PrintSettings,
     build_plan,
@@ -37,6 +40,7 @@ from .layout import (  # noqa: E402
     document_sort_key,
     fit_rotated,
     media_option_for_key,
+    validate_copies,
 )
 from .pdfutil import PdfDocument, PdfLoadError, load_pdf_document  # noqa: E402
 from .preview import PREVIEW_MAX_PIXELS, render_page_png  # noqa: E402
@@ -110,7 +114,7 @@ def _plural(count: int, singular: str, plural: str | None = None) -> str:
 class PrintWindow(Gtk.Window):
     """The print dialog: settings on the left, live rendered preview on the right."""
 
-    def __init__(self, paths: Sequence[str]):
+    def __init__(self, paths: Sequence[str], copies: int = DEFAULT_COPIES):
         super().__init__(title=APP_NAME)
         self.get_style_context().add_class("print-window")
         self.set_default_size(1200, 672)
@@ -141,6 +145,7 @@ class PrintWindow(Gtk.Window):
         self._sides = "simplex"
         self._binding = "long"
         self._pages_per_side = 1
+        self._initial_copies = validate_copies(copies)
 
         # Rendered page previews, keyed by (file index, page index).
         self._preview_cache: dict[tuple[int, int], GdkPixbuf.Pixbuf] = {}
@@ -429,6 +434,38 @@ class PrintWindow(Gtk.Window):
         paper_section.pack_start(self._media_combo, False, False, 0)
         content.pack_start(paper_section, False, False, 0)
 
+        # Copies -----------------------------------------------------------
+        copies_section = self._section("Copies", bottom_margin=8)
+        copies_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        copies_label = Gtk.Label(label="Copies", xalign=0.0)
+        copies_label.get_style_context().add_class("field-label")
+        copies_adjustment = Gtk.Adjustment(
+            value=self._initial_copies,
+            lower=MIN_COPIES,
+            upper=MAX_COPIES,
+            step_increment=1,
+            page_increment=1,
+            page_size=0,
+        )
+        self._copies_spin = Gtk.SpinButton(
+            adjustment=copies_adjustment, climb_rate=1.0, digits=0
+        )
+        self._copies_spin.set_numeric(True)
+        self._copies_spin.set_wrap(False)
+        self._copies_spin.set_snap_to_ticks(False)
+        self._copies_spin.set_update_policy(Gtk.SpinButtonUpdatePolicy.ALWAYS)
+        self._copies_spin.set_width_chars(3)
+        self._copies_spin.set_max_width_chars(4)
+        self._copies_spin.set_alignment(0.5)
+        self._copies_spin.set_hexpand(True)
+        self._copies_spin.set_tooltip_text(
+            f"Number of copies ({MIN_COPIES}–{MAX_COPIES})"
+        )
+        copies_box.pack_start(copies_label, False, False, 0)
+        copies_box.pack_start(self._copies_spin, False, False, 0)
+        copies_section.pack_start(copies_box, False, False, 0)
+        content.pack_start(copies_section, False, False, 0)
+
         # Usage hint -------------------------------------------------------
         hint_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=9)
         hint_box.get_style_context().add_class("hint-box")
@@ -615,6 +652,7 @@ class PrintWindow(Gtk.Window):
     def _connect_ui(self) -> None:
         self._printer_combo.connect("changed", self._on_printer_changed)
         self._media_combo.connect("changed", self._on_media_changed)
+        self._copies_spin.connect("value-changed", self._on_copies_changed)
         self._refresh_btn.connect("clicked", self._on_refresh_printers)
         self._cancel_btn.connect("clicked", lambda *_: self._request_close())
         self._print_btn.connect("clicked", self._on_print_clicked)
@@ -922,6 +960,12 @@ class PrintWindow(Gtk.Window):
             binding=binding,
         )
 
+    def _current_copies(self) -> int:
+        return min(
+            MAX_COPIES,
+            max(MIN_COPIES, int(self._copies_spin.get_value_as_int())),
+        )
+
     def _update_printer_status(self) -> None:
         printer = self._current_printer()
         dot = self._status_dot.get_style_context()
@@ -954,6 +998,9 @@ class PrintWindow(Gtk.Window):
         if self._updating_media:
             return
         self._current_side = 0
+        self._refresh()
+
+    def _on_copies_changed(self, *_args) -> None:
         self._refresh()
 
     def _on_refresh_printers(self, *_args) -> None:
@@ -1120,6 +1167,8 @@ class PrintWindow(Gtk.Window):
         settings = self._current_settings()
         plan = self._build_plan()
         total_sides = plan.total_sides if plan is not None else 0
+        copies = self._current_copies()
+        copies_suffix = f" · {copies} copies" if copies > 1 else ""
 
         duplex_suffix = (
             f"Duplex {settings.binding}-edge"
@@ -1129,7 +1178,7 @@ class PrintWindow(Gtk.Window):
         option_suffix = (
             f"{settings.pages_per_side} per side · "
             f"{settings.media.short_label} {settings.orientation.title()} · "
-            f"{duplex_suffix}"
+            f"{duplex_suffix}{copies_suffix}"
         )
 
         if self._loading:
@@ -1157,7 +1206,12 @@ class PrintWindow(Gtk.Window):
                     f"{total_sides} {_plural(total_sides, 'page')}"
                 )
             sub = option_suffix
-            self._stats_card.set_tooltip_text(self._plan_tooltip(plan, settings))
+            tip = self._plan_tooltip(plan, settings)
+            if copies > 1:
+                tip += (
+                    f"\n\nCopies: {copies} (each copy repeats the full output)"
+                )
+            self._stats_card.set_tooltip_text(tip)
 
         self._stats_title.set_text(title)
         self._stats_title.set_tooltip_text(title)
@@ -1189,13 +1243,19 @@ class PrintWindow(Gtk.Window):
         self._preview_area.queue_draw()
 
     def _print_button_texts(self, printer: PrinterInfo) -> tuple[str, str, str]:
+        copies = self._current_copies()
+        copies_suffix = f" · {copies} copies" if copies > 1 else ""
         if printer.virtual:
             return (
                 "Save PDF…",
                 "document-save-symbolic",
-                "Save the composed print document as a PDF file",
+                f"Save the composed print document as a PDF file{copies_suffix}",
             )
-        return "Print", "printer-symbolic", f"Print to {printer.display_name}"
+        return (
+            "Print",
+            "printer-symbolic",
+            f"Print to {printer.display_name}{copies_suffix}",
+        )
 
     def _update_print_button(self) -> None:
         if self._busy or self._finishing:
@@ -1235,6 +1295,7 @@ class PrintWindow(Gtk.Window):
             self._printer_combo,
             self._refresh_btn,
             self._media_combo,
+            self._copies_spin,
             self._cancel_btn,
             *self._orient_buttons.values(),
             *self._side_buttons.values(),
@@ -1630,6 +1691,7 @@ class PrintWindow(Gtk.Window):
             return
         printer = self._current_printer()
         settings = self._current_settings()
+        copies = self._current_copies()
         plan = self._build_plan()
         if plan is None or plan.total_sides == 0:
             return
@@ -1638,9 +1700,9 @@ class PrintWindow(Gtk.Window):
             destination = self._choose_pdf_path()
             if not destination:
                 return
-            self._start_pdf_export(destination, paths, plan, settings)
+            self._start_pdf_export(destination, paths, plan, settings, copies)
         else:
-            self._start_print_job(printer, paths, plan, settings)
+            self._start_print_job(printer, paths, plan, settings, copies)
 
     def _job_title(self, settings: PrintSettings) -> str:
         if len(self.documents) == 1:
@@ -1656,6 +1718,7 @@ class PrintWindow(Gtk.Window):
         paths: list[str],
         plan: PrintPlan,
         settings: PrintSettings,
+        copies: int = 1,
     ) -> None:
         title = self._job_title(settings)
         temp_dir = tempfile.mkdtemp(prefix="print-pdfs-")
@@ -1665,7 +1728,9 @@ class PrintWindow(Gtk.Window):
         def work() -> None:
             try:
                 build_output_pdf(paths, pdf_path, settings, plan, title=title)
-                job_id = submit_print_job(printer, pdf_path, title, settings)
+                job_id = submit_print_job(
+                    printer, pdf_path, title, settings, copies=copies
+                )
             except Exception as exc:
                 message = str(exc) or exc.__class__.__name__
                 shutil.rmtree(temp_dir, ignore_errors=True)
@@ -1673,12 +1738,14 @@ class PrintWindow(Gtk.Window):
             else:
                 shutil.rmtree(temp_dir, ignore_errors=True)
                 GLib.idle_add(
-                    self._on_print_finished, job_id, printer.display_name
+                    self._on_print_finished, job_id, printer.display_name, copies
                 )
 
         threading.Thread(target=work, name="pdf-print-job", daemon=True).start()
 
-    def _on_print_finished(self, job_id: int, printer_display: str) -> bool:
+    def _on_print_finished(
+        self, job_id: int, printer_display: str, copies: int = 1
+    ) -> bool:
         if self._closed:
             return False
         self._busy = False
@@ -1687,8 +1754,11 @@ class PrintWindow(Gtk.Window):
         self._set_print_button(
             "Sent", "object-select-symbolic", sensitive=False
         )
+        copies_part = f" · {copies} copies" if copies > 1 else ""
         self._show_toast(
-            f"Sent to {printer_display} · Job #{job_id}", icon="✓", seconds=4.0
+            f"Sent to {printer_display}{copies_part} · Job #{job_id}",
+            icon="✓",
+            seconds=4.0,
         )
         self._close_timeout_id = GLib.timeout_add(1900, self._close_after_print)
         return False
@@ -1716,6 +1786,7 @@ class PrintWindow(Gtk.Window):
         paths: list[str],
         plan: PrintPlan,
         settings: PrintSettings,
+        copies: int = 1,
     ) -> None:
         title = self._job_title(settings)
         self._begin_busy("Saving PDF…")
@@ -1723,23 +1794,33 @@ class PrintWindow(Gtk.Window):
         def work() -> None:
             try:
                 sides = build_output_pdf(
-                    paths, destination, settings, plan, title=title
+                    paths,
+                    destination,
+                    settings,
+                    plan,
+                    title=title,
+                    copies=copies,
                 )
             except Exception as exc:
                 message = str(exc) or exc.__class__.__name__
                 GLib.idle_add(self._on_pdf_export_failed, message)
             else:
-                GLib.idle_add(self._on_pdf_export_finished, destination, sides)
+                GLib.idle_add(
+                    self._on_pdf_export_finished, destination, sides, copies
+                )
 
         threading.Thread(target=work, name="pdf-export", daemon=True).start()
 
-    def _on_pdf_export_finished(self, destination: str, sides: int) -> bool:
+    def _on_pdf_export_finished(
+        self, destination: str, sides: int, copies: int = 1
+    ) -> bool:
         if self._closed:
             return False
         self._end_busy()
         name = _shorten(os.path.basename(destination), 40)
+        copies_part = f" · {copies} copies" if copies > 1 else ""
         self._show_toast(
-            f"Saved {name} · {sides} {_plural(sides, 'page')}",
+            f"Saved {name}{copies_part} · {sides} {_plural(sides, 'page')}",
             icon="✓",
             seconds=5.0,
         )

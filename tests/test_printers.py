@@ -259,6 +259,25 @@ class CupsOptionsTests(unittest.TestCase):
         settings = PrintSettings(media=option)
         self.assertEqual(build_cups_options(settings)["media"], "ISO_A4_210x297mm")
 
+    def test_copies_option_is_added_only_above_one(self) -> None:
+        settings = PrintSettings(media=a4_option(), sides="simplex")
+        self.assertEqual(
+            build_cups_options(settings, copies=3),
+            {
+                "number-up": "1",
+                "media": "A4",
+                "sides": SIDES_ONE,
+                "copies": "3",
+            },
+        )
+        self.assertNotIn("copies", build_cups_options(settings, copies=1))
+
+    def test_invalid_copies_are_rejected(self) -> None:
+        settings = PrintSettings(media=a4_option())
+        for copies in (0, 100, -1, True, "2"):
+            with self.subTest(copies=copies), self.assertRaises(ValueError):
+                build_cups_options(settings, copies=copies)
+
 
 class DiscoverPrintersTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -505,6 +524,42 @@ class SubmitPrintJobTests(unittest.TestCase):
             options,
             {"number-up": "1", "media": "A4", "sides": "two-sided-short-edge"},
         )
+
+    def test_submit_passes_copies_option_and_rejects_invalid_counts(self) -> None:
+        self.connection = FakeConnection(
+            attrs={
+                "KONICA_MINOLTA_206": {
+                    "printer-state": 3,
+                    "printer-is-accepting-jobs": True,
+                    "printer-state-message": "",
+                }
+            },
+            job_id="315",
+        )
+        job_id = submit_print_job(
+            self.printer, self.pdf_path, "Two files", self.settings, copies=2
+        )
+        self.assertEqual(job_id, 315)
+        self.assertEqual(
+            self.connection.print_calls[0][3],
+            {
+                "number-up": "1",
+                "media": "A4",
+                "sides": "two-sided-short-edge",
+                "copies": "2",
+            },
+        )
+        self.connection.print_calls.clear()
+        for copies in (0, 100, True, "2"):
+            with self.subTest(copies=copies), self.assertRaises(ValueError):
+                submit_print_job(
+                    self.printer,
+                    self.pdf_path,
+                    "t",
+                    self.settings,
+                    copies=copies,
+                )
+        self.assertEqual(self.connection.print_calls, [])
 
     def test_virtual_destination_is_rejected(self) -> None:
         with self.assertRaises(ValueError):

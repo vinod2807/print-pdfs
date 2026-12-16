@@ -5,8 +5,9 @@
 Select one or more PDFs in Nemo (Cinnamon) or Dolphin (KDE Plasma),
 right-click, and choose **Print PDFs…**.
 Pick a printer, simplex or duplex (long-edge or short-edge binding),
-portrait or landscape, 1/2/3/4 pages per side and a paper size, check the
-live preview, then print through CUPS — or save the result as a PDF.
+portrait or landscape, 1/2/3/4 pages per side, a paper size and number of
+copies, check the live preview, then print through CUPS — or save the result
+as a PDF.
 
 <p align="center">
   <img src="docs/screenshot.png" alt="Print PDFs dialog showing printer, sides, orientation, pages per side, paper size and live page preview" width="920">
@@ -51,6 +52,9 @@ live preview, then print through CUPS — or save the result as a PDF.
 - **Pages per side: 1, 2, 3 or 4** — one-click N-up. Portrait paper stacks
   2/3-up pages in rows (landscape cells) and landscape paper places them in
   columns (portrait cells); 4-up is a 2×2 grid either way.
+- **Number of copies** — choose 1–99 copies. Printer jobs pass the standard
+  CUPS `copies` option; **Save as PDF** repeats the complete output sequence
+  for the chosen number of copies.
 - **Every PDF starts on a new page** — files never share a side. With
   duplex, every PDF starts on the *front* of a new sheet: if a file ends on
   a front side, a blank back side is inserted so the next file still begins
@@ -142,8 +146,9 @@ points at this folder, so edits here take effect immediately.
 2. Select one or more PDF files.
 3. Right-click and choose **Print PDFs…**.
 4. In the dialog choose the printer, **Simplex/Duplex** (and binding),
-   **Portrait/Landscape**, **pages per side** (1–4), and paper size. Check
-   the live preview and use the arrow buttons to move between sides/sheets.
+   **Portrait/Landscape**, **pages per side** (1–4), paper size, and
+   **Copies** (1–99). Check the live preview and use the arrow buttons to
+   move between sides/sheets.
 5. Click **Print** to send one combined job to CUPS (files print in name
    order, each starting on a fresh page/sheet front), or choose
    **Save as PDF…** in the printer list and click **Save PDF…**.
@@ -160,6 +165,9 @@ The installed launcher is `print-pdfs`; it can also be run directly as
 ```bash
 # Open the dialog with specific PDFs
 print-pdfs ~/Documents/report.pdf ~/Documents/invoice.pdf
+
+# Start the dialog with 3 copies selected
+print-pdfs --copies 3 ~/Documents/report.pdf
 
 # Pass a folder: PDF files inside it are collected and sorted naturally
 print-pdfs ~/Documents
@@ -190,8 +198,9 @@ naturally by file name (`doc_2.pdf` before `doc_10.pdf`).
 | **Orientation** | **Portrait** and **Landscape** toggle buttons with icons. |
 | **Pages per side** | **1**, **2**, **3**, **4** toggle buttons with layout icons. |
 | **Paper size** | Paper sizes supported by the chosen printer; the PPD default is preferred, then A4, then Letter. The **Save as PDF…** destination offers all standard sizes. |
+| **Copies** | Spin button for 1–99 copies (default 1). |
 | **Hint box** | Explains the fresh-page rule for the current duplex/simplex mode. |
-| **Summary card** | PDF count, sheet count (duplex) or page count (simplex), and a paper/orientation/sides summary. Hovering lists the full print order, including blank separator sides. |
+| **Summary card** | PDF count, sheet count (duplex) or page count (simplex), copy count (when above one), and a paper/orientation/sides summary. Hovering lists the full print order, including blank separator sides. |
 | **Preview** | Live rendered sheet with pages positioned exactly as they will print, including dashed unused slots and the "Blank back side" notice. The top bar shows the current settings plus side navigation ("Page 2 of 5" / "Sheet 1 of 3 · Back"). |
 | **Footer actions** | **Cancel** and **Print** (changes to **Save PDF…** when the virtual PDF destination is selected). |
 
@@ -215,11 +224,13 @@ naturally by file name (`doc_2.pdf` before `doc_10.pdf`).
 3. **Sending to CUPS.** `printers.py` checks the printer state and
    accepting status, then submits the composed PDF with
    `cups.Connection().printFile(...)` using `number-up=1` (the PDF already
-   contains the N-up layout), the PPD's own paper value as `media`, and
-   `sides=one-sided|two-sided-long-edge|two-sided-short-edge`. The
-   temporary PDF is removed after submission.
+   contains the N-up layout), the PPD's own paper value as `media`,
+   `sides=one-sided|two-sided-long-edge|two-sided-short-edge`, and `copies`
+   when more than one copy is selected. The temporary PDF is removed after
+   submission.
 4. **Save as PDF.** The same composer writes directly to the destination
-   chosen in the file dialog; no CUPS job is created.
+   chosen in the file dialog and repeats the complete output sequence for the
+   selected copy count; no CUPS job is created.
 
 PDF generation and printing run on a background thread, and PDF metadata /
 preview rendering happen on worker threads, so the window stays responsive.
@@ -239,6 +250,10 @@ button shows a spinner; closing is blocked until the worker finishes.
 - **Duplex fallback.** Switching to a printer without duplex while Duplex
   is selected falls back to Simplex; an unsupported binding falls back to
   the supported edge. **Save as PDF…** always allows both bindings.
+- **Copies.** Default is 1 copy; the range is 1–99. Printer jobs send the
+  standard CUPS `copies` option (only when above one). **Save as PDF** repeats
+  all composed pages, including any blank duplex-separator sides, for each
+  copy.
 - **Paper defaults.** The printer PPD's `*DefaultPageSize` is used when it
   matches a known size; otherwise A4, then Letter, then the first supported
   size. Paper selection is preserved across printer switches when possible.
@@ -279,7 +294,7 @@ PrintPDFs/
 ├── samples/                    # three demo PDFs (report, invoice, meeting notes)
 ├── tools/
 │   └── make_samples.py         # regenerate the sample PDFs (needs ReportLab)
-├── tests/                      # unittest suite (108 tests)
+├── tests/                      # unittest suite (116 tests)
 ├── install.sh                  # per-user install and dependency check
 ├── uninstall.sh                # remove Nemo/Dolphin/menu/launcher integration
 └── README.md
@@ -289,32 +304,33 @@ PrintPDFs/
 
 - **`layout.py`** is pure geometry with no GUI, PDF or CUPS imports. It
   defines `MediaOption`, paper templates and PPD aliases, `PrintSettings` /
-  `grid_for` / `grid_cells` / `content_rotation` / `fit_rotated`, the
-  `Slot`/`OutputSide`/`FilePlan`/`PrintPlan` plan built by `build_plan`,
-  and natural sort keys. Sharing one plan guarantees the preview matches
-  the printed page.
+  `grid_for` / `grid_cells` / `content_rotation` / `fit_rotated`, copy
+  validation (1–99), the `Slot`/`OutputSide`/`FilePlan`/`PrintPlan` plan
+  built by `build_plan`, and natural sort keys. Sharing one plan guarantees
+  the preview matches the printed page.
 - **`pdfutil.py`** provides `load_pdf_document()` (page count plus upright
   page sizes) and `open_pdf_reader()`, raising `PdfLoadError` with a
   human-readable message for missing/empty/corrupt/encrypted files.
 - **`compose.py`** implements
-  `build_output_pdf(paths, output_path, settings, plan, ...)` using pypdf
-  `merge_transformed_page` overlays, plus `placement_transform` for the
-  rotation/scale/centring maths.
+  `build_output_pdf(paths, output_path, settings, plan, ..., copies=1)`
+  using pypdf `merge_transformed_page` overlays (repeating the complete
+  sequence once per copy when `copies > 1`), plus `placement_transform` for
+  the rotation/scale/centring maths.
 - **`preview.py`** renders one source page to PNG bytes via `pdftoppm`
   (crop box, `/Rotate` honoured) and wraps subprocess failures in
   `PreviewError`.
 - **`printers.py`** builds `PrinterInfo` objects from CUPS, parses PPDs
   (`parse_ppd`) for paper sizes and duplex modes, prefers IPP
-  `sides-supported`, exposes the virtual `pdf_printer()`, maps settings to
-  CUPS options (`build_cups_options`) and wraps submission errors in
-  `PrintJobError`.
+  `sides-supported`, exposes the virtual `pdf_printer()`, maps settings and
+  copies to CUPS options (`build_cups_options`), and wraps submission errors
+  in `PrintJobError`.
 - **`ui.py`** builds the GTK 3 window, loads PDF metadata asynchronously,
   renders the Cairo preview from the shared plan (rasterising missing
   pages lazily in the background), runs PDF export/print jobs on worker
   threads, and handles dialogs, toasts and keyboard shortcuts.
-- **`cli.py`** parses arguments, collects and sorts paths, handles
-  launching with no files via `Gtk.FileChooserDialog`, and implements
-  `--list-printers`/`--version`.
+- **`cli.py`** parses arguments (including `--copies`), collects and sorts
+  paths, handles launching with no files via `Gtk.FileChooserDialog`, and
+  implements `--list-printers`/`--version`.
 
 ## Development and tests
 
@@ -324,29 +340,30 @@ Run the test suite from the project folder:
 python3 -m unittest discover -s tests -v
 ```
 
-There are **108 tests**, all offline and safe to run repeatedly — nothing
+There are **116 tests**, all offline and safe to run repeatedly — nothing
 is sent to a printer:
 
 - `test_layout.py` — paper sizes and PPD aliases/defaults, orientation
-  swapping, grid geometry and rotation rules, simplex/duplex planning
-  (fresh page per file, blank separator sides, sheet labels), natural
-  sorting.
+  swapping, grid geometry and rotation rules, copy validation (1–99),
+  simplex/duplex planning (fresh page per file, blank separator sides, sheet
+  labels), natural sorting.
 - `test_pdfutil.py` — page counts/sizes, rotated pages, missing/folder/
   empty/garbage/password-protected files, error wrapping.
-- `test_compose.py` — multi-file page counts, MediaBox sizes, metadata,
-  change detection with atomic replace (an existing file survives a failed
-  build), placement transforms, and pixel-checked rendering of 2/3/4-up,
-  landscape rotation and blank duplex separators (skipped when ReportLab,
-  Pillow or `pdftoppm` is unavailable).
+- `test_compose.py` — multi-file page counts, copy repetition, MediaBox
+  sizes, metadata, change detection with atomic replace (an existing file
+  survives a failed build), placement transforms, and pixel-checked
+  rendering of 2/3/4-up, landscape rotation and blank duplex separators
+  (skipped when ReportLab, Pillow or `pdftoppm` is unavailable).
 - `test_printers.py` — virtual PDF printer, status labels, CUPS option
-  mapping (`number-up=1`, `media`, `sides`), PPD parsing, discovery
-  sorting and IPP-over-PPD precedence, stopped/paused rejection and error
-  wrapping with a mocked CUPS connection.
+  mapping (`number-up=1`, `media`, `sides`, and `copies` when above one),
+  PPD parsing, discovery sorting and IPP-over-PPD precedence, stopped/paused
+  rejection and error wrapping with a mocked CUPS connection.
 - `test_preview.py` — `pdftoppm` command construction, `-scale-to`
   clamping, and timeout/error/empty-output handling with a mocked
   subprocess (plus one real render when `pdftoppm` is installed).
 - `test_cli.py` — folder expansion, natural ordering, de-duplication,
-  `file://` URIs, version output and `--list-printers` output.
+  `file://` URIs, `--copies` parsing/validation, version output and
+  `--list-printers` output.
 
 Regenerate the demo PDFs in `samples/` with:
 

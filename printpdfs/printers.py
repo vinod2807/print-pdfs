@@ -13,6 +13,7 @@ from .layout import (
     PrintSettings,
     default_media_key,
     options_from_ppd_values,
+    validate_copies,
 )
 
 try:  # python3-cups / pycups
@@ -226,14 +227,15 @@ def _read_printer_ppd(
                 pass
 
 
-def build_cups_options(settings: PrintSettings) -> dict[str, str]:
+def build_cups_options(settings: PrintSettings, copies: int = 1) -> dict[str, str]:
     """Translate print settings into CUPS job options.
 
     The PDF itself already contains the N-up pages, orientation and blank
     duplex-separator pages, so CUPS is told ``number-up=1`` and only handles
-    paper size and binding.
+    paper size, binding and the copy count.
     """
 
+    copies = validate_copies(copies)
     options: dict[str, str] = {"number-up": "1"}
     if settings.media.value:
         options["media"] = settings.media.value
@@ -244,6 +246,8 @@ def build_cups_options(settings: PrintSettings) -> dict[str, str]:
             options["sides"] = SIDES_LONG
     else:
         options["sides"] = SIDES_ONE
+    if copies > 1:
+        options["copies"] = str(copies)
     return options
 
 
@@ -335,12 +339,17 @@ def _exception_text(exc: Exception) -> str:
 
 
 def submit_print_job(
-    printer: PrinterInfo, pdf_path: str, title: str, settings: PrintSettings
+    printer: PrinterInfo,
+    pdf_path: str,
+    title: str,
+    settings: PrintSettings,
+    copies: int = 1,
 ) -> int:
     """Send ``pdf_path`` to ``printer`` through CUPS and return the job id."""
 
     if printer.virtual:
         raise ValueError("The virtual PDF destination does not accept print jobs")
+    copies = validate_copies(copies)
     if cups is None:
         raise PrintJobError("The CUPS Python module (python3-cups) is not installed")
 
@@ -374,7 +383,7 @@ def submit_print_job(
     except Exception:
         pass
 
-    options = build_cups_options(settings)
+    options = build_cups_options(settings, copies=copies)
     try:
         job_id = conn.printFile(printer.name, pdf_path, title, options)
     except Exception as exc:

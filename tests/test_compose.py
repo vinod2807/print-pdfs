@@ -199,6 +199,44 @@ class ComposeTests(unittest.TestCase):
         finally:
             reader.close()
 
+    def test_copies_repeat_the_complete_output_sequence(self) -> None:
+        source = self.path("copies.pdf")
+        make_blank_pdf(source, [(595.0, 842.0), (595.0, 842.0)])
+        settings = settings_for(sides="duplex")
+        plan = build_plan([2], settings)
+        destination = self.out()
+        progress: list[tuple[int, int]] = []
+        sides = build_output_pdf(
+            [source],
+            destination,
+            settings,
+            plan,
+            title="With copies",
+            progress=lambda done, total: progress.append((done, total)),
+            copies=3,
+        )
+        self.assertEqual(sides, 6)
+        self.assertEqual(progress, [(index, 6) for index in range(1, 7)])
+        reader = PdfReader(destination)
+        try:
+            self.assertEqual(len(reader.pages), 6)
+            self.assertIn("3 copies", reader.metadata.get("/Subject", ""))
+        finally:
+            reader.close()
+
+    def test_invalid_copies_are_rejected_without_output(self) -> None:
+        source = self.path("bad-copies.pdf")
+        make_blank_pdf(source, [(595.0, 842.0)])
+        settings = settings_for()
+        plan = build_plan([1], settings)
+        destination = self.out()
+        for copies in (0, 100, True, "2"):
+            with self.subTest(copies=copies), self.assertRaises(ValueError):
+                build_output_pdf(
+                    [source], destination, settings, plan, copies=copies
+                )
+            self.assertFalse(os.path.exists(destination))
+
     # ------------------------------------------------------------- atomic
 
     def test_changed_page_count_is_rejected_and_existing_file_kept(self) -> None:

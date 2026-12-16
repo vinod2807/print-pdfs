@@ -9,7 +9,7 @@ from typing import Sequence
 from urllib.parse import unquote, urlparse
 
 from . import APP_NAME, __version__
-from .layout import document_sort_key
+from .layout import DEFAULT_COPIES, document_sort_key, validate_copies
 
 
 def _normalise_argument(argument: str) -> str:
@@ -17,6 +17,17 @@ def _normalise_argument(argument: str) -> str:
         parsed = urlparse(argument)
         return unquote(parsed.path)
     return os.path.expanduser(argument)
+
+
+def _copies_argument(value: str) -> int:
+    try:
+        copies = int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("copies must be a whole number") from exc
+    try:
+        return validate_copies(copies)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
 
 
 def collect_paths(arguments: Sequence[str]) -> list[str]:
@@ -133,6 +144,13 @@ def build_parser() -> argparse.ArgumentParser:
         "--version", action="version", version=f"%(prog)s {__version__}"
     )
     parser.add_argument(
+        "--copies",
+        type=_copies_argument,
+        default=DEFAULT_COPIES,
+        metavar="N",
+        help="start with N copies (1–99)",
+    )
+    parser.add_argument(
         "--list-printers",
         action="store_true",
         help="list available CUPS printers, duplex support and paper sizes, then exit",
@@ -188,7 +206,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         dialog.destroy()
         return 0
 
-    window = PrintWindow(paths)
+    window = PrintWindow(paths, copies=args.copies)
     window.connect("destroy", Gtk.main_quit)
     Gtk.main()
     return 0

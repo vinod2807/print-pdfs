@@ -14,6 +14,7 @@ from .layout import (
     content_rotation,
     oriented_size,
     fit_rotated,
+    validate_copies,
 )
 from .pdfutil import PdfLoadError, open_pdf_reader
 
@@ -75,16 +76,20 @@ def build_output_pdf(
     plan: PrintPlan,
     title: str = "Print PDFs",
     progress: ProgressCallback | None = None,
+    copies: int = 1,
 ) -> int:
     """Write ``paths`` as one output PDF according to ``plan``.
 
     Returns the number of output pages/sides (including inserted blank
-    duplex-separator sides). The layout uses vector page overlays, so text
-    and vector graphics stay sharp.
+    duplex-separator sides), multiplied by ``copies``. When ``copies`` is
+    greater than one the complete page sequence is repeated; CUPS jobs pass
+    ``copies=1`` here and use CUPS' own ``copies`` option instead. The layout
+    uses vector page overlays, so text and vector graphics stay sharp.
     """
 
     if not paths:
         raise ValueError("No PDFs to print")
+    copies = validate_copies(copies)
     if len(paths) != len(plan.files):
         raise ValueError("Print plan does not match the selected PDFs")
     if plan.settings != settings:
@@ -118,57 +123,66 @@ def build_output_pdf(
         writer = PdfWriter()
 
         total_sides = plan.total_sides
-        for side in plan.sides:
-            out_page = PageObject.create_blank_page(width=page_w, height=page_h)
-            if not side.blank_separator:
-                for cell, slot in zip(cells, side.slots):
-                    if slot is None:
-                        continue
-                    source = readers[slot.file_index].pages[slot.page_index]
-                    # Bake any /Rotate into the page content first so our own
-                    # rotation/scaling maths works on upright coordinates.
-                    try:
-                        source.transfer_rotation_to_content()
-                    except Exception:
-                        pass
-                    try:
-                        box = source.cropbox
-                    except Exception:
-                        box = source.mediabox
-                    source_w = float(box.width)
-                    source_h = float(box.height)
-                    if source_w <= 0 or source_h <= 0:
-                        raise PdfComposeError("Source PDF contains an empty page")
-                    rotation = content_rotation(
-                        source_w, source_h, cell.width, cell.height
-                    )
-                    cell_y_pdf = page_h - (cell.y + cell.height)
-                    transform = placement_transform(
-                        source_w=source_w,
-                        source_h=source_h,
-                        source_left=float(box.left),
-                        source_bottom=float(box.bottom),
-                        rotation=rotation,
-                        cell_x=cell.x,
-                        cell_y_pdf=cell_y_pdf,
-                        cell_w=cell.width,
-                        cell_h=cell.height,
-                    )
-                    out_page.merge_transformed_page(source, transform)
-            writer.add_page(out_page)
-            if progress is not None:
-                progress(side.index + 1, total_sides)
+        total_pages = total_sides * copies
+        done = 0
+        for _copy in range(copies):
+            for side in plan.sides:
+                out_page = PageObject.create_blank_page(width=page_w, height=page_h)
+                if not side.blank_separator:
+                    for cell, slot in zip(cells, side.slots):
+                        if slot is None:
+                            continue
+                        source = readers[slot.file_index].pages[slot.page_index]
+                        # Bake any /Rotate into the page content first so our own
+                        # rotation/scaling maths works on upright coordinates.
+                        try:
+                            source.transfer_rotation_to_content()
+                        except Exception:
+                            pass
+                        try:
+                            box = source.cropbox
+                        except Exception:
+                            box = source.mediabox
+                        source_w = float(box.width)
+                        source_h = float(box.height)
+                        if source_w <= 0 or source_h <= 0:
+                            raise PdfComposeError(
+                                "Source PDF contains an empty page"
+                            )
+                        rotation = content_rotation(
+                            source_w, source_h, cell.width, cell.height
+                        )
+                        cell_y_pdf = page_h - (cell.y + cell.height)
+                        transform = placement_transform(
+                            source_w=source_w,
+                            source_h=source_h,
+                            source_left=float(box.left),
+                            source_bottom=float(box.bottom),
+                            rotation=rotation,
+                            cell_x=cell.x,
+                            cell_y_pdf=cell_y_pdf,
+                            cell_w=cell.width,
+                            cell_h=cell.height,
+                        )
+                        out_page.merge_transformed_page(source, transform)
+                writer.add_page(out_page)
+                done += 1
+                if progress is not None:
+                    progress(done, total_pages)
 
+        subject = (
+            f"{len(paths)} PDF(s), {settings.pages_per_side} page(s) per side, "
+            f"{settings.media.short_label}, {settings.orientation}, "
+            f"{'duplex ' + settings.binding + ' edge' if settings.is_duplex else 'simplex'}"
+        )
+        if copies > 1:
+            subject += f", {copies} copies"
         writer.add_metadata(
             {
                 "/Title": title,
                 "/Author": "Print PDFs",
                 "/Creator": "Print PDFs",
-                "/Subject": (
-                    f"{len(paths)} PDF(s), {settings.pages_per_side} page(s) per side, "
-                    f"{settings.media.short_label}, {settings.orientation}, "
-                    f"{'duplex ' + settings.binding + ' edge' if settings.is_duplex else 'simplex'}"
-                ),
+                "/Subject": subject,
             }
         )
         # Write beside the destination first and move into place only after the
@@ -204,7 +218,7 @@ def build_output_pdf(
             except Exception:
                 pass
 
-    return plan.total_sides
+    return total_pages
 
 
 __all__ = [
