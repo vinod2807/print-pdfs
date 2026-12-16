@@ -1,8 +1,9 @@
 # Print PDFs
 
-**A PDF printing app for Linux/Cinnamon with Nemo integration.**
+**A PDF printing app for Linux with Nemo and Dolphin integration.**
 
-Select one or more PDFs in Nemo, right-click, and choose **Print PDFs…**.
+Select one or more PDFs in Nemo (Cinnamon) or Dolphin (KDE Plasma),
+right-click, and choose **Print PDFs…**.
 Pick a printer, simplex or duplex (long-edge or short-edge binding),
 portrait or landscape, 1/2/3/4 pages per side and a paper size, check the
 live preview, then print through CUPS — or save the result as a PDF.
@@ -18,7 +19,7 @@ live preview, then print through CUPS — or save the result as a PDF.
 - [Features](#features)
 - [Requirements](#requirements)
 - [Install](#install)
-- [Use from Nemo](#use-from-nemo)
+- [Use from Nemo or Dolphin](#use-from-nemo-or-dolphin)
 - [Use from the command line](#use-from-the-command-line)
 - [The dialog at a glance](#the-dialog-at-a-glance)
 - [How printing works](#how-printing-works)
@@ -33,9 +34,9 @@ live preview, then print through CUPS — or save the result as a PDF.
 
 ## Features
 
-- **Nemo right-click action** — select one PDF or many, right-click, choose
-  **Print PDFs…**. The action is shown only when the selection contains at
-  least one PDF.
+- **Nemo and Dolphin right-click actions** — select one PDF or many in Nemo
+  (Cinnamon) or Dolphin (KDE Plasma), right-click, choose **Print PDFs…**.
+  The action is shown only when the selection contains at least one PDF.
 - **Printer picker** — lists every configured CUPS printer with the default
   printer first, plus a built-in **Save as PDF…** destination. Duplex and
   binding buttons enable/disable according to each printer's capabilities
@@ -79,6 +80,13 @@ sudo apt install python3-gi python3-gi-cairo gir1.2-gtk-3.0 \
                  python3-cairo python3-cups python3-pypdf poppler-utils
 ```
 
+On Arch Linux:
+
+```bash
+sudo pacman -S gtk3 python-gobject python-cairo python-pycups \
+               python-pypdf poppler
+```
+
 Python packages used:
 
 | Component | Purpose |
@@ -89,7 +97,8 @@ Python packages used:
 | pycups | CUPS printer discovery and job submission |
 | `pdftoppm` (poppler-utils) | Rasterising source pages for the live preview only — printing works without it |
 
-Tested on Linux Mint (Cinnamon, X11) with Python 3.13.
+Tested on Linux Mint (Cinnamon, X11) with Python 3.13 and on Arch Linux
+(KDE Plasma-based SonicDE, X11) with Python 3.14.
 
 ## Install
 
@@ -111,19 +120,25 @@ integration files:
 
 | What | Where |
 | --- | --- |
-| Nemo action | `~/.local/share/nemo/actions/print-pdfs.nemo_action` |
-| Action launcher + icon | `~/.local/share/nemo/actions/print-pdfs-launcher`, `print-pdfs.svg` |
+| Nemo action (Cinnamon) | `~/.local/share/nemo/actions/print-pdfs.nemo_action` |
+| Nemo launcher + icon | `~/.local/share/nemo/actions/print-pdfs-launcher`, `print-pdfs.svg` |
+| Dolphin service menu (KDE Plasma) | `~/.local/share/kio/servicemenus/print-pdfs.desktop` |
+| Dolphin launcher | `~/.local/share/kio/servicemenus/print-pdfs-launcher` |
 | Command-line launcher | `~/.local/bin/print-pdfs` (symlink into this project) |
 | Applications menu entry | `~/.local/share/applications/print-pdfs.desktop` |
 
-Nemo picks up the action automatically. If Nemo was already running and the
-entry does not appear, close and reopen its window. The installed integration
-does not copy the project: it points at this folder, so edits here take
-effect immediately.
+Both file managers pick up the entry automatically. If Nemo or Dolphin was
+already running and the action does not appear, close and reopen its window
+(Dolphin also refreshes its menu cache when the installer runs
+`kbuildsycoca6`). Each file manager simply ignores the other's integration
+files, so the same install works on either desktop. On KDE Plasma the action
+appears in Dolphin's context menu directly or under **Actions**, depending on
+your Dolphin version. The installed integration does not copy the project: it
+points at this folder, so edits here take effect immediately.
 
-## Use from Nemo
+## Use from Nemo or Dolphin
 
-1. Open a folder containing PDFs in Nemo.
+1. Open a folder containing PDFs in Nemo or Dolphin.
 2. Select one or more PDF files.
 3. Right-click and choose **Print PDFs…**.
 4. In the dialog choose the printer, **Simplex/Duplex** (and binding),
@@ -266,7 +281,7 @@ PrintPDFs/
 │   └── make_samples.py         # regenerate the sample PDFs (needs ReportLab)
 ├── tests/                      # unittest suite (108 tests)
 ├── install.sh                  # per-user install and dependency check
-├── uninstall.sh                # remove Nemo/menu/launcher integration
+├── uninstall.sh                # remove Nemo/Dolphin/menu/launcher integration
 └── README.md
 ```
 
@@ -349,10 +364,13 @@ python3 tools/make_samples.py   # needs python3-reportlab
 - **Duplex is greyed out.** The selected printer does not report duplex
   (IPP) or PPD duplex support — check with `print-pdfs --list-printers`.
   **Save as PDF…** always allows duplex.
-- **Nemo action does not appear.** Confirm
+- **Nemo or Dolphin action does not appear.** In Nemo, confirm
   `~/.local/share/nemo/actions/print-pdfs.nemo_action` exists and
-  `print-pdfs-launcher` next to it is executable, then restart Nemo. The
-  action only shows when the selection contains a PDF file.
+  `print-pdfs-launcher` next to it is executable, then restart Nemo. In
+  Dolphin, confirm `~/.local/share/kio/servicemenus/print-pdfs.desktop`
+  exists and `print-pdfs-launcher` next to it is executable, then run
+  `kbuildsycoca6` (or `kbuildsycoca5`) and restart Dolphin. The action only
+  shows when the selection contains a PDF file.
 - **Nothing prints.** The dialog reports CUPS submission errors; check the
   printer state (stopped, paused, not accepting jobs) and the CUPS queue
   with `lpstat -p -o`.
@@ -366,6 +384,6 @@ python3 tools/make_samples.py   # needs python3-reportlab
 ./uninstall.sh
 ```
 
-Removes the Nemo action, its launcher/icon, the `~/.local/bin/print-pdfs`
-symlink and the applications menu entry. The project folder itself is
-untouched.
+Removes the Nemo action, the Dolphin service menu, their launchers/icons, the
+`~/.local/bin/print-pdfs` symlink and the applications menu entry. The project
+folder itself is untouched.

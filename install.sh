@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# Install Print PDFs for the current user and register it with Nemo.
+# Install Print PDFs for the current user and register it with Nemo
+# (Cinnamon) and Dolphin (KDE Plasma).
 set -euo pipefail
 
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
 ACTIONS_DIR="$DATA_HOME/nemo/actions"
+KIOSERVICEMENUS_DIR="$DATA_HOME/kio/servicemenus"
 APPLICATIONS_DIR="$DATA_HOME/applications"
 BIN_DIR="$HOME/.local/bin"
 
@@ -43,11 +45,12 @@ PY
 then
     echo "Please install the missing packages and run ./install.sh again." >&2
     echo "On Linux Mint / Debian: sudo apt install python3-gi python3-gi-cairo gir1.2-gtk-3.0 python3-cairo python3-cups python3-pypdf poppler-utils" >&2
+    echo "On Arch Linux: sudo pacman -S gtk3 python-gobject python-cairo python-pycups python-pypdf poppler" >&2
     exit 1
 fi
 
 # --- Nemo right-click action ----------------------------------------------
-mkdir -p "$ACTIONS_DIR" "$APPLICATIONS_DIR" "$BIN_DIR"
+mkdir -p "$ACTIONS_DIR" "$KIOSERVICEMENUS_DIR" "$APPLICATIONS_DIR" "$BIN_DIR"
 
 # A tiny launcher in the actions folder keeps the .nemo_action portable even
 # if this project lives in a path containing spaces.
@@ -69,6 +72,37 @@ Selection=notnone
 Mimetypes=application/pdf;
 Terminal=false
 EOF
+
+# --- Dolphin / KDE right-click action (Plasma, e.g. SonicDE) --------------
+# KDE file managers read service menus from kio/servicemenus instead of
+# Nemo's action format. The same launcher and icon are reused.
+cat > "$KIOSERVICEMENUS_DIR/print-pdfs-launcher" <<EOF
+#!/bin/sh
+exec "$APP_DIR/bin/print-pdfs" "\$@"
+EOF
+chmod +x "$KIOSERVICEMENUS_DIR/print-pdfs-launcher"
+
+cat > "$KIOSERVICEMENUS_DIR/print-pdfs.desktop" <<EOF
+[Desktop Entry]
+Type=Service
+Name=Print PDFs
+ServiceTypes=KonqPopupMenu/Plugin
+X-KDE-ServiceTypes=KonqPopupMenu/Plugin
+MimeType=application/pdf;
+Actions=PrintPdfs;
+X-KDE-Priority=TopLevel
+
+[Desktop Action PrintPdfs]
+Name=Print PDFs…
+Exec="$KIOSERVICEMENUS_DIR/print-pdfs-launcher" %F
+Icon=$APP_DIR/assets/print-pdfs.svg
+EOF
+
+if command -v kbuildsycoca6 >/dev/null 2>&1; then
+    kbuildsycoca6 --noincremental >/dev/null 2>&1 || true
+elif command -v kbuildsycoca5 >/dev/null 2>&1; then
+    kbuildsycoca5 --noincremental >/dev/null 2>&1 || true
+fi
 
 # --- Command line launcher -------------------------------------------------
 ln -sfn "$APP_DIR/bin/print-pdfs" "$BIN_DIR/print-pdfs"
@@ -96,10 +130,11 @@ fi
 
 echo
 echo "Installed:"
-echo "  Nemo action : $ACTIONS_DIR/print-pdfs.nemo_action"
-echo "  Launcher    : $BIN_DIR/print-pdfs"
-echo "  Menu entry  : $APPLICATIONS_DIR/print-pdfs.desktop"
+echo "  Nemo action  : $ACTIONS_DIR/print-pdfs.nemo_action"
+echo "  Dolphin menu : $KIOSERVICEMENUS_DIR/print-pdfs.desktop"
+echo "  Launcher     : $BIN_DIR/print-pdfs"
+echo "  Menu entry   : $APPLICATIONS_DIR/print-pdfs.desktop"
 echo
-echo "Open Nemo, select one or more PDFs, right-click and choose"
-echo "“Print PDFs…”. If Nemo was already open, the action appears"
-echo "automatically; otherwise close and reopen Nemo."
+echo "In Nemo or Dolphin, select one or more PDFs, right-click and choose"
+echo "“Print PDFs…”. If the file manager was already open, the action"
+echo "appears automatically; otherwise close and reopen its window."
