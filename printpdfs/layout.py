@@ -442,6 +442,7 @@ class FilePlan:
     side_indices: tuple[int, ...]
     start_sheet: int  # 1-based physical sheet number
     start_side: str  # "front", "back" or "page"
+    page_range: tuple[int, int] | None = None  # inclusive 1-based range, None = all
 
 
 @dataclass(frozen=True)
@@ -472,7 +473,34 @@ class PrintPlan:
         return f"Page {side_index + 1} of {self.sheets}"
 
 
-def build_plan(page_counts: Sequence[int], settings: PrintSettings) -> PrintPlan:
+def validate_page_range(first: int, last: int, page_count: int) -> tuple[int, int]:
+    """Validate an inclusive 1-based page range for a PDF of ``page_count`` pages."""
+
+    if page_count <= 0:
+        raise ValueError("Every PDF must have at least one page")
+    if (
+        isinstance(first, bool)
+        or isinstance(last, bool)
+        or not isinstance(first, int)
+        or not isinstance(last, int)
+    ):
+        raise ValueError("Page numbers must be whole numbers")
+    if first < 1 or last < 1:
+        raise ValueError("Page numbers must be at least 1")
+    if first > last:
+        raise ValueError("The first page must not be after the last page")
+    if last > page_count:
+        raise ValueError(
+            f"Page range ends after the PDF's last page ({page_count})"
+        )
+    return (first, last)
+
+
+def build_plan(
+    page_counts: Sequence[int],
+    settings: PrintSettings,
+    page_ranges: Sequence[tuple[int, int] | None] | None = None,
+) -> PrintPlan:
     """Lay out every PDF on the grid, keeping each PDF on fresh page(s).
 
     * Every PDF starts at the beginning of a new side — leftover N-up slots
@@ -481,10 +509,16 @@ def build_plan(page_counts: Sequence[int], settings: PrintSettings) -> PrintPlan
     * With duplex enabled, every PDF starts on the *front* of a fresh sheet:
       if a PDF before another one occupies an odd number of sides, a blank
       back side is inserted so the next PDF still begins on a front side.
+    * ``page_ranges`` optionally supplies an inclusive 1-based ``(first, last)``
+      range per PDF (or ``None`` for all pages). Slot page indices always stay
+      zero-based indices into the original source PDF, and ``FilePlan.page_count``
+      remains the source page count so composition can still validate the file.
     """
 
+    if page_ranges is not None and len(page_ranges) != len(page_counts):
+        raise ValueError("Page ranges must match the selected PDFs")
+
     capacity = settings.capacity
-    rows, cols = settings.grid
     sides: list[OutputSide] = []
     files: list[FilePlan] = []
     source_pages = 0
@@ -493,12 +527,37 @@ def build_plan(page_counts: Sequence[int], settings: PrintSettings) -> PrintPlan
     for file_index, count in enumerate(page_counts):
         if count <= 0:
             raise ValueError("Every PDF must have at least one page")
-        source_pages += count
+
+        requested_range = (
+            page_ranges[file_index] if page_ranges is not None else None
+        )
+        if requested_range is None:
+            first_page = 1
+            last_page = count
+            stored_range: tuple[int, int] | None = None
+        else:
+            try:
+                first_page, last_page = requested_range
+            except (TypeError, ValueError) as exc:
+                raise ValueError(
+                    "A page range must be a (first, last) pair"
+                ) from exc
+            first_page, last_page = validate_page_range(
+                first_page, last_page, count
+            )
+            stored_range = (first_page, last_page)
+
+        source_pages += last_page - first_page + 1
         start_index = len(sides)
         file_side_indices: list[int] = []
 
-        for start_page in range(0, count, capacity):
-            page_indices = range(start_page, min(count, start_page + capacity))
+        # Slot.page_index stays the zero-based index into the source PDF.
+        range_start = first_page - 1
+        range_end = last_page  # exclusive
+        for start_page in range(range_start, range_end, capacity):
+            page_indices = range(
+                start_page, min(range_end, start_page + capacity)
+            )
             slots: list[Slot | None] = [
                 Slot(file_index, page) for page in page_indices
             ]
@@ -531,6 +590,7 @@ def build_plan(page_counts: Sequence[int], settings: PrintSettings) -> PrintPlan
                 side_indices=tuple(file_side_indices),
                 start_sheet=start_sheet,
                 start_side=start_side,
+                page_range=stored_range,
             )
         )
 

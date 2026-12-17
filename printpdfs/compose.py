@@ -175,6 +175,15 @@ def build_output_pdf(
             f"{settings.media.short_label}, {settings.orientation}, "
             f"{'duplex ' + settings.binding + ' edge' if settings.is_duplex else 'simplex'}"
         )
+        partial_ranges = [
+            f"{file_plan.page_range[0]}-{file_plan.page_range[1]}"
+            f"/{file_plan.page_count}"
+            for file_plan in plan.files
+            if file_plan.page_range is not None
+            and file_plan.page_range != (1, file_plan.page_count)
+        ]
+        if partial_ranges:
+            subject += f", page ranges: {', '.join(partial_ranges)}"
         if copies > 1:
             subject += f", {copies} copies"
         writer.add_metadata(

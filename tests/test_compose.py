@@ -224,6 +224,39 @@ class ComposeTests(unittest.TestCase):
         finally:
             reader.close()
 
+    def test_page_ranges_compose_only_selected_pages_for_each_pdf(self) -> None:
+        first = self.path("first-range.pdf")
+        second = self.path("second-range.pdf")
+        make_blank_pdf(
+            first, [(595.0, 842.0)] * 3
+        )
+        make_blank_pdf(second, [(595.0, 842.0)] * 4)
+        settings = settings_for(pages_per_side=2)
+        plan = build_plan([3, 4], settings, page_ranges=[(2, 3), (4, 4)])
+        destination = self.out("ranges.pdf")
+        sides = build_output_pdf(
+            [first, second], destination, settings, plan
+        )
+        self.assertEqual(sides, 2)
+        reader = PdfReader(destination)
+        try:
+            self.assertEqual(len(reader.pages), 2)
+            subject = reader.metadata.get("/Subject", "")
+            self.assertIn("page ranges: 2-3/3, 4-4/4", subject)
+        finally:
+            reader.close()
+
+    def test_page_range_still_validates_original_source_page_count(self) -> None:
+        source = self.path("short.pdf")
+        make_blank_pdf(source, [(595.0, 842.0)] * 2)
+        settings = settings_for()
+        plan = build_plan([3], settings, page_ranges=[(2, 2)])
+        destination = self.out("mismatch.pdf")
+        with self.assertRaises(PdfComposeError) as ctx:
+            build_output_pdf([source], destination, settings, plan)
+        self.assertIn("changed since it was opened", str(ctx.exception))
+        self.assertFalse(os.path.exists(destination))
+
     def test_invalid_copies_are_rejected_without_output(self) -> None:
         source = self.path("bad-copies.pdf")
         make_blank_pdf(source, [(595.0, 842.0)])
@@ -381,6 +414,27 @@ class ComposeTests(unittest.TestCase):
         assert_close_color(self, pixel(page1, 0.5, 0.5), RED)
         assert_close_color(self, pixel(page2, 0.5, 0.5), WHITE, tolerance=3)
         assert_close_color(self, pixel(page3, 0.5, 0.5), BLUE)
+
+    @unittest.skipUnless(CAN_RENDER, "needs ReportLab, Pillow and pdftoppm")
+    def test_page_range_renders_only_selected_source_pages_in_order(self) -> None:
+        source = self.path("range-colors.pdf")
+        make_solid_pdf(
+            source,
+            [
+                (0.85, 0.15, 0.15),
+                (0.15, 0.25, 0.85),
+                (0.15, 0.55, 0.25),
+                (0.95, 0.85, 0.20),
+            ],
+        )
+        settings = settings_for(pages_per_side=1)
+        plan = build_plan([4], settings, page_ranges=[(2, 3)])
+        destination = self.out("range-colors.pdf")
+        build_output_pdf([source], destination, settings, plan)
+        page1 = render_page(destination, 0, self.output_dir)
+        page2 = render_page(destination, 1, self.output_dir)
+        assert_close_color(self, pixel(page1, 0.5, 0.5), BLUE)
+        assert_close_color(self, pixel(page2, 0.5, 0.5), GREEN)
 
     @unittest.skipUnless(CAN_RENDER, "needs ReportLab, Pillow and pdftoppm")
     def test_two_up_portrait_stacks_pages_top_to_bottom(self) -> None:

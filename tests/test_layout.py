@@ -25,6 +25,7 @@ from printpdfs.layout import (
     options_from_ppd_values,
     oriented_size,
     validate_copies,
+    validate_page_range,
 )
 
 
@@ -274,6 +275,77 @@ class PlanTests(unittest.TestCase):
         plan = build_plan([3], PrintSettings(pages_per_side=1))
         self.assertEqual(plan.side_position_text(0), "Page 1 of 3")
         self.assertEqual(plan.side_position_text(2), "Page 3 of 3")
+
+    def test_page_range_uses_original_page_indices_and_keeps_source_count(self) -> None:
+        settings = PrintSettings(media=a4(), pages_per_side=2)
+        plan = build_plan([10], settings, page_ranges=[(3, 7)])
+        self.assertEqual(plan.source_pages, 5)
+        self.assertEqual(plan.total_sides, 3)
+        self.assertEqual(plan.files[0].page_count, 10)
+        self.assertEqual(plan.files[0].page_range, (3, 7))
+        self.assertEqual(plan.files[0].side_indices, (0, 1, 2))
+        self.assertEqual(
+            [
+                [slot.page_index if slot else None for slot in side.slots]
+                for side in plan.sides
+            ],
+            [[2, 3], [4, 5], [6, None]],
+        )
+
+    def test_page_ranges_apply_per_pdf_with_their_own_page_counts(self) -> None:
+        settings = PrintSettings(media=a4(), pages_per_side=2, sides="duplex")
+        plan = build_plan([6, 5], settings, page_ranges=[(2, 3), (4, 5)])
+        self.assertEqual(plan.source_pages, 4)
+        self.assertEqual(plan.total_sides, 3)
+        self.assertEqual(plan.blank_sides, 1)
+        self.assertEqual(
+            [file.page_range for file in plan.files], [(2, 3), (4, 5)]
+        )
+        self.assertEqual(
+            [file.page_count for file in plan.files], [6, 5]
+        )
+        self.assertEqual([file.side_indices for file in plan.files], [(0,), (2,)])
+        self.assertTrue(plan.sides[1].blank_separator)
+        self.assertEqual(
+            [
+                [slot.page_index if slot else None for slot in side.slots]
+                for side in plan.sides
+            ],
+            [[1, 2], [None, None], [3, 4]],
+        )
+        self.assertEqual(plan.files[1].start_sheet, 2)
+        self.assertEqual(plan.files[1].start_side, "front")
+
+    def test_none_page_range_means_all_pages(self) -> None:
+        plan = build_plan([3], PrintSettings(), page_ranges=[None])
+        self.assertEqual(plan.source_pages, 3)
+        self.assertIsNone(plan.files[0].page_range)
+        self.assertEqual(
+            [slot.page_index for slot in plan.sides[0].slots if slot], [0]
+        )
+
+    def test_page_range_validation(self) -> None:
+        self.assertEqual(validate_page_range(2, 4, 5), (2, 4))
+        for args in (
+            (0, 2, 5),
+            (3, 2, 5),
+            (1, 6, 5),
+            (True, 2, 5),
+            (1, 2.0, 5),
+            (1, 2, 0),
+        ):
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                validate_page_range(*args)
+
+        settings = PrintSettings()
+        with self.assertRaises(ValueError):
+            build_plan([3, 3], settings, page_ranges=[(1, 2)])
+        with self.assertRaises(ValueError):
+            build_plan([3], settings, page_ranges=[(1, 4)])
+        with self.assertRaises(ValueError):
+            build_plan([3], settings, page_ranges=[(1, 2, 3)])
+        empty = build_plan([], settings, page_ranges=[])
+        self.assertEqual(empty.total_sides, 0)
 
 
 class SortingTests(unittest.TestCase):

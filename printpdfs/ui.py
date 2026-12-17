@@ -163,6 +163,8 @@ class PrintWindow(Gtk.Window):
         self._updating_sides = False
         self._updating_binding = False
         self._updating_pps = False
+        self._updating_page_range = False
+        self._page_range_spins: list[tuple[Gtk.SpinButton, Gtk.SpinButton]] = []
         self._toast_timeout_id = 0
         self._close_timeout_id = 0
 
@@ -433,6 +435,15 @@ class PrintWindow(Gtk.Window):
         self._media_combo.set_tooltip_text("Choose the paper size")
         paper_section.pack_start(self._media_combo, False, False, 0)
         content.pack_start(paper_section, False, False, 0)
+
+        # Page range (per PDF, built once page counts are loaded) ----------
+        range_section = self._section("Page range", bottom_margin=8)
+        self._range_rows = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=9)
+        range_section.pack_start(self._range_rows, False, False, 0)
+        self._range_section = range_section
+        self._range_section.set_no_show_all(True)
+        self._range_section.hide()
+        content.pack_start(self._range_section, False, False, 0)
 
         # Copies -----------------------------------------------------------
         copies_section = self._section("Copies", bottom_margin=8)
@@ -740,6 +751,7 @@ class PrintWindow(Gtk.Window):
         self._preview_cache.clear()
         self._preview_errors.clear()
         self._preview_pending.clear()
+        self._rebuild_page_range_rows()
 
         self._update_header_subtitle()
         if failed:
@@ -966,6 +978,126 @@ class PrintWindow(Gtk.Window):
             max(MIN_COPIES, int(self._copies_spin.get_value_as_int())),
         )
 
+    def _page_spin(self, value: int, page_count: int, tip: str) -> Gtk.SpinButton:
+        adjustment = Gtk.Adjustment(
+            value=value,
+            lower=1,
+            upper=page_count,
+            step_increment=1,
+            page_increment=1,
+            page_size=0,
+        )
+        spin = Gtk.SpinButton(
+            adjustment=adjustment, climb_rate=1.0, digits=0
+        )
+        spin.set_numeric(True)
+        spin.set_wrap(False)
+        spin.set_snap_to_ticks(False)
+        spin.set_update_policy(Gtk.SpinButtonUpdatePolicy.ALWAYS)
+        spin.set_width_chars(3)
+        spin.set_max_width_chars(4)
+        spin.set_alignment(0.5)
+        spin.set_hexpand(True)
+        spin.set_tooltip_text(tip)
+        return spin
+
+    def _rebuild_page_range_rows(self) -> None:
+        """Create one From/To row per loaded PDF, bounded by its page count."""
+
+        for child in self._range_rows.get_children():
+            self._range_rows.remove(child)
+            child.destroy()
+        self._page_range_spins = []
+        self._updating_page_range = True
+        try:
+            for index, document in enumerate(self.documents):
+                count = document.page_count
+                file_box = Gtk.Box(
+                    orientation=Gtk.Orientation.VERTICAL, spacing=4
+                )
+
+                header = Gtk.Box(
+                    orientation=Gtk.Orientation.HORIZONTAL, spacing=6
+                )
+                name_label = Gtk.Label(label=document.name, xalign=0.0)
+                name_label.get_style_context().add_class("field-label")
+                name_label.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
+                name_label.set_hexpand(True)
+                name_label.set_tooltip_text(document.name)
+                count_label = Gtk.Label(
+                    label=f"of {count} {_plural(count, 'page')}", xalign=1.0
+                )
+                count_label.get_style_context().add_class("field-hint")
+                header.pack_start(name_label, True, True, 0)
+                header.pack_end(count_label, False, False, 0)
+                file_box.pack_start(header, False, False, 0)
+
+                controls = Gtk.Box(
+                    orientation=Gtk.Orientation.HORIZONTAL, spacing=6
+                )
+                from_label = Gtk.Label(label="From", xalign=0.0)
+                from_label.get_style_context().add_class("field-hint")
+                to_label = Gtk.Label(label="To", xalign=0.0)
+                to_label.get_style_context().add_class("field-hint")
+                from_spin = self._page_spin(
+                    1,
+                    count,
+                    f"First page of {document.name} to print (1–{count})",
+                )
+                to_spin = self._page_spin(
+                    count,
+                    count,
+                    f"Last page of {document.name} to print (1–{count})",
+                )
+                controls.pack_start(from_label, False, False, 0)
+                controls.pack_start(from_spin, True, True, 0)
+                controls.pack_start(to_label, False, False, 0)
+                controls.pack_start(to_spin, True, True, 0)
+                file_box.pack_start(controls, False, False, 0)
+
+                self._range_rows.pack_start(file_box, False, False, 0)
+                self._page_range_spins.append((from_spin, to_spin))
+                from_spin.connect(
+                    "value-changed", self._on_page_range_from_changed, index
+                )
+                to_spin.connect(
+                    "value-changed", self._on_page_range_to_changed, index
+                )
+        finally:
+            self._updating_page_range = False
+
+        if self.documents:
+            self._range_section.set_no_show_all(False)
+            self._range_section.show_all()
+            self._range_section.set_no_show_all(True)
+        else:
+            self._range_section.hide()
+
+    def _page_range_at(self, index: int) -> tuple[int, int] | None:
+        if (
+            not (0 <= index < len(self.documents))
+            or index >= len(self._page_range_spins)
+        ):
+            return None
+        count = self.documents[index].page_count
+        from_spin, to_spin = self._page_range_spins[index]
+        first = max(1, min(count, int(from_spin.get_value_as_int())))
+        last = max(1, min(count, int(to_spin.get_value_as_int())))
+        if first > last:
+            first, last = last, first
+        return (first, last)
+
+    def _current_page_ranges(self) -> list[tuple[int, int]] | None:
+        if not self.documents or len(self._page_range_spins) != len(self.documents):
+            return None
+        ranges: list[tuple[int, int]] = []
+        for index in range(len(self.documents)):
+            page_range = self._page_range_at(index)
+            if page_range is None:  # pragma: no cover - defensive
+                return None
+            ranges.append(page_range)
+        return ranges
+
     def _update_printer_status(self) -> None:
         printer = self._current_printer()
         dot = self._status_dot.get_style_context()
@@ -1001,6 +1133,52 @@ class PrintWindow(Gtk.Window):
         self._refresh()
 
     def _on_copies_changed(self, *_args) -> None:
+        self._refresh()
+
+    def _on_page_range_from_changed(
+        self, spin: Gtk.SpinButton, index: int
+    ) -> None:
+        if self._updating_page_range:
+            return
+        if not (0 <= index < len(self.documents)):
+            return
+        if index >= len(self._page_range_spins):
+            return
+        count = self.documents[index].page_count
+        first = max(1, min(count, int(spin.get_value_as_int())))
+        _from, to_spin = self._page_range_spins[index]
+        last = max(1, min(count, int(to_spin.get_value_as_int())))
+        if first > last:
+            # Raising From past To moves To along with it.
+            self._updating_page_range = True
+            try:
+                to_spin.set_value(first)
+            finally:
+                self._updating_page_range = False
+        self._current_side = 0
+        self._refresh()
+
+    def _on_page_range_to_changed(
+        self, spin: Gtk.SpinButton, index: int
+    ) -> None:
+        if self._updating_page_range:
+            return
+        if not (0 <= index < len(self.documents)):
+            return
+        if index >= len(self._page_range_spins):
+            return
+        count = self.documents[index].page_count
+        last = max(1, min(count, int(spin.get_value_as_int())))
+        from_spin, _to = self._page_range_spins[index]
+        first = max(1, min(count, int(from_spin.get_value_as_int())))
+        if last < first:
+            # Lowering To below From moves From back with it.
+            self._updating_page_range = True
+            try:
+                from_spin.set_value(last)
+            finally:
+                self._updating_page_range = False
+        self._current_side = 0
         self._refresh()
 
     def _on_refresh_printers(self, *_args) -> None:
@@ -1110,6 +1288,7 @@ class PrintWindow(Gtk.Window):
         return build_plan(
             [document.page_count for document in self.documents],
             self._current_settings(),
+            page_ranges=self._current_page_ranges(),
         )
 
     def _update_header_subtitle(self) -> None:
@@ -1143,10 +1322,22 @@ class PrintWindow(Gtk.Window):
                 start = f"starts page {file_plan.side_indices[0] + 1}"
             else:  # pragma: no cover - every plan has at least one side
                 start = ""
-            lines.append(
-                f"{index}. {document.name} — {file_plan.page_count} "
-                f"{_plural(file_plan.page_count, 'page')}, {start}"
+            partial_range = (
+                file_plan.page_range is not None
+                and file_plan.page_range != (1, file_plan.page_count)
             )
+            if partial_range:
+                first_page, last_page = file_plan.page_range or (1, 1)
+                pages_text = (
+                    f"pages {first_page}–{last_page} of {file_plan.page_count} "
+                    f"({last_page - first_page + 1} selected)"
+                )
+            else:
+                pages_text = (
+                    f"{file_plan.page_count} "
+                    f"{_plural(file_plan.page_count, 'page')}"
+                )
+            lines.append(f"{index}. {document.name} — {pages_text}, {start}")
         if plan.blank_sides:
             lines.append("")
             lines.append(
@@ -1175,8 +1366,25 @@ class PrintWindow(Gtk.Window):
             if settings.is_duplex
             else "Simplex"
         )
+        partial_ranges = (
+            [
+                file_plan.page_range
+                for file_plan in plan.files
+                if file_plan.page_range is not None
+                and file_plan.page_range != (1, file_plan.page_count)
+            ]
+            if plan is not None
+            else []
+        )
+        if len(partial_ranges) == 1:
+            first_page, last_page = partial_ranges[0]
+            range_prefix = f"Pages {first_page}–{last_page} · "
+        elif partial_ranges:
+            range_prefix = f"{len(partial_ranges)} page ranges · "
+        else:
+            range_prefix = ""
         option_suffix = (
-            f"{settings.pages_per_side} per side · "
+            f"{range_prefix}{settings.pages_per_side} per side · "
             f"{settings.media.short_label} {settings.orientation.title()} · "
             f"{duplex_suffix}{copies_suffix}"
         )
@@ -1301,6 +1509,11 @@ class PrintWindow(Gtk.Window):
             *self._side_buttons.values(),
             *self._binding_buttons.values(),
             *self._pps_buttons.values(),
+            *(
+                spin
+                for spins in self._page_range_spins
+                for spin in spins
+            ),
         ):
             widget.set_sensitive(sensitive)
         if sensitive:
